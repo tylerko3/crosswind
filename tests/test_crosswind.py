@@ -534,6 +534,15 @@ class ServerTest(unittest.TestCase):
         for path in ("/../server.py", "/server.py", "/static/index.html", "/.cache/sleeper_players.json"):
             self.assertEqual(self.call("GET", path)[0].status, 404)
 
+    def test_home_screen_files_are_served(self):
+        manifest = json.loads(self.call("GET", "/app.webmanifest")[1])
+        page = self.call("GET", "/")[1].decode()
+        for path in [i["src"] for i in manifest["icons"]] + ["/icon-apple.png"]:
+            response, data = self.call("GET", path)
+            self.assertEqual((response.headers["Content-Type"], data[:4]), ("image/png", b"\x89PNG"), path)
+        self.assertIn('href="/app.webmanifest"', page)
+        self.assertIn('href="/icon-apple.png"', page)
+
     def test_rejects_bad_input(self):
         for path in ("/api/week?type=2&week=99", "/api/week?type=x&week=1", "/api/sleeper/leagues"):
             self.assertEqual(self.call("GET", path)[0].status, 400)

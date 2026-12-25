@@ -28,6 +28,13 @@ Use `--port` to change the port.
 
 Everything is read-only. League choices are saved in the browser.
 
+## On a phone
+
+Open the site and add it to your home screen: Share, then Add to Home Screen, in
+Safari, or the menu, then Add to Home screen, in Chrome. It then opens full screen
+from its own icon. On an iPhone, the icon keeps its own list of leagues, separate
+from Safari's.
+
 ## Projections and matchups
 
 Projections are Sleeper's and ESPN's own, under your league's scoring. They are

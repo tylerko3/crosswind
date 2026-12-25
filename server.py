@@ -23,6 +23,9 @@ FILES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/icon.svg": ("icon.svg", "image/svg+xml"),
+    "/app.webmanifest": ("app.webmanifest", "application/manifest+json"),
+    **{f"/{name}.png": (f"{name}.png", "image/png")
+       for name in ("icon-192", "icon-512", "icon-maskable", "icon-apple")},
     "/archivo.woff2": ("archivo.woff2", "font/woff2"),
 }
 COOKIE = "crosswind_espn"
