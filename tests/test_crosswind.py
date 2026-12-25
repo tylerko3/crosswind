@@ -554,6 +554,35 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(connection.getresponse().status, 413)
         connection.close()
 
+    def test_vercel_shares_game_weather_and_has_no_alerts(self):
+        alert = ("POST", "/api/alerts/status", '{"id": "x"}')
+        with mock.patch("crosswind.nfl.week_view", return_value={"games": []}):
+            response, data = self.call("GET", "/api/week")
+            self.assertEqual((response.headers["Cache-Control"], json.loads(data)["alerts"]), ("no-store", True))
+            self.assertEqual(self.call(*alert, Content_Type="application/json")[0].status, 200)
+            with mock.patch.object(server, "ON_VERCEL", True):
+                response, data = self.call("GET", "/api/week")
+                self.assertIn("s-maxage=60", response.headers["Cache-Control"])
+                self.assertFalse(json.loads(data)["alerts"])
+                self.assertEqual(self.call(*alert, Content_Type="application/json")[0].status, 404)
+                for path in ("/api/week?week=x", "/api/espn/status"):  # errors and personal answers
+                    self.assertEqual(self.call("GET", path)[0].headers["Cache-Control"], "no-store")
+                for found, header in (({}, "no-store"), ({"g": 1}, "s-maxage=1800")):
+                    with mock.patch("crosswind.nfl.trends", return_value=found):
+                        self.assertIn(header, self.call("GET", "/api/trends")[0].headers["Cache-Control"])
+                broken = {"games": [{"weather": {"status": "error"}}]}
+                with mock.patch("crosswind.nfl.week_view", return_value=broken):
+                    self.assertEqual(self.call("GET", "/api/week")[0].headers["Cache-Control"], "no-store")
+                connection = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port, timeout=5)
+                kept = []
+                for path in ("/api/week", "/app.js"):  # one connection, as browsers do
+                    connection.request("GET", path)
+                    response = connection.getresponse()
+                    response.read()
+                    kept.append(response.headers["Cache-Control"])
+                connection.close()
+                self.assertEqual(kept[1], "no-cache")
+
     def test_espn_sign_in_round_trip(self):
         body = json.dumps({"swid": "abcdef01-2345-6789-abcd-ef0123456789", "s2": "B" * 40})
         with mock.patch.object(fantasy, "espn_my_leagues", return_value=[]), \

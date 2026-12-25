@@ -119,6 +119,14 @@ Once a US game starts, readings from the nearest airport replace the forecast.
 They come from the Iowa Environmental Mesonet. Forecasts reach about two weeks
 ahead, and forecast changes are available for the five days before kickoff.
 
+## Hosting it on Vercel
+
+Import the repository and deploy. `vercel.json` has the settings, and
+`api/index.py` connects Vercel to the same code. Leave the project's Root
+Directory empty. Everything works except **alerts**, which need a server that
+stays on, so the Alerts button is hidden there. Anyone with the address can use
+the site, but leagues are saved in each visitor's own browser.
+
 ## Hosting it for others
 
 The server listens only on your own computer by default. Before exposing it, put

@@ -6,6 +6,7 @@ Run `python3 server.py` and open http://localhost:8000. No dependencies.
 import argparse
 import base64
 import json
+import os
 import sys
 import traceback
 from http.cookies import CookieError, SimpleCookie
@@ -25,6 +26,9 @@ FILES = {
     "/archivo.woff2": ("archivo.woff2", "font/woff2"),
 }
 COOKIE = "crosswind_espn"
+# Vercel runs this only while answering a request and keeps no files, so nothing
+# there can watch forecasts or remember alert settings.
+ON_VERCEL = bool(os.environ.get("VERCEL"))
 MAX_BODY = 1_000_000
 MAX_PASTE = 12_000_000  # a whole ESPN league page
 
@@ -49,14 +53,27 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "Crosswind"
     protocol_version = "HTTP/1.1"
     timeout = 60
+    caching = None
 
     # --- API ---
 
     def api_week(self, q):
-        return nfl.week_view(number(q, "type", 1, 4), number(q, "week", 1, 25))
+        view = nfl.week_view(number(q, "type", 1, 4), number(q, "week", 1, 25))
+        if all(g["weather"]["status"] != "error" for g in view["games"]):
+            self.share(60, 240)
+        return {**view, "alerts": not ON_VERCEL}
 
     def api_trends(self, q):
-        return nfl.trends(number(q, "type", 1, 4), number(q, "week", 1, 25))
+        changes = nfl.trends(number(q, "type", 1, 4), number(q, "week", 1, 25))
+        if changes:  # also empty when the slow feed behind it fails
+            self.share(1800, 3600)
+        return changes
+
+    def share(self, fresh, stale):
+        """Lets Vercel's network reuse an answer that is the same for everyone,
+        which spares the free weather services."""
+        if ON_VERCEL:
+            self.caching = f"public, max-age=0, s-maxage={fresh}, stale-while-revalidate={stale}"
 
     def api_sleeper_leagues(self, q):
         return fantasy.sleeper_leagues(required(q, "username"), nfl.season())
@@ -172,7 +189,7 @@ class Handler(BaseHTTPRequestHandler):
     # --- Plumbing ---
 
     def do_GET(self):
-        self.extra_headers = []
+        self.extra_headers, self.caching = [], None
         url = urlsplit(self.path)
         if url.path in self.GET:
             params = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -183,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(404, {"error": "Not found."})
 
     def do_POST(self):
-        self.extra_headers = []
+        self.extra_headers, self.caching = [], None
         path = urlsplit(self.path).path
         length = self.headers.get("Content-Length", "")
         if not length.isdigit() or int(length) > (MAX_PASTE if path == "/api/espn/paste" else MAX_BODY):
@@ -191,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(413, {"error": "Request too large."})
         raw = self.rfile.read(int(length))
         route = self.POST.get(path)
-        if not route:
+        if not route or (ON_VERCEL and path.startswith("/api/alerts/")):
             return self.send_json(404, {"error": "Not found."})
         # Other sites can't send this content type here without CORS approval.
         if self.headers.get_content_type() != "application/json":
@@ -226,7 +243,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store" if kind == "application/json" else "no-cache")
+        self.send_header("Cache-Control", 
+                         (status == 200 and self.caching) or ("no-store" if kind == "application/json" else "no-cache"))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",

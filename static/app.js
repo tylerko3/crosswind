@@ -548,7 +548,7 @@ function rosterView() {
       h("div", { class: "controls" },
         segments(PLAYER_FILTERS, state.playerFilter, "Filter players", (key) => { state.playerFilter = key; render(); }),
         h("button", { type: "button", class: "secondary", onclick: () => openConnect() }, "Manage accounts"),
-        h("button", { type: "button", class: "secondary", onclick: openAlerts }, "Alerts"))),
+        state.data.alerts && h("button", { type: "button", class: "secondary", onclick: openAlerts }, "Alerts"))),
     state.leagues.map(teamCard),
   ].flat();
 }
