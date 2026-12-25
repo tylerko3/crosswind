@@ -1,0 +1,1 @@
+for y in $(seq 2010 2026); do echo $y; done | xargs -P 4 -I{} curl -sL -m 60 -o raw/p{}.csv -w '{} %{http_code} %{size_download}\n' https://github.com/nflverse/nflverse-data/releases/download/stats_player/stats_player_week_{}.csv

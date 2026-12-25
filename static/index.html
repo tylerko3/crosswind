@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Crosswind: NFL game weather for fantasy</title>
+<meta name="description" content="Wind, rain and snow for every NFL game, and which of your fantasy players it could affect.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" type="module"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="#games">Crosswind</a>
+    <nav class="tabs" aria-label="Views">
+      <a href="#games" data-view="games">Game weather</a>
+      <a href="#roster" data-view="roster">My roster</a>
+    </nav>
+    <div class="weekpick">
+      <button type="button" class="step" id="prev" aria-label="Previous week">‹</button>
+      <select id="week" aria-label="Week"></select>
+      <button type="button" class="step" id="next" aria-label="Next week">›</button>
+    </div>
+  </div>
+  <div class="hash" aria-hidden="true"></div>
+</header>
+
+<main class="wrap" id="main" aria-live="polite" aria-busy="true"></main>
+
+<footer class="wrap foot">
+  <p>Impact percentages are averages from about 2,900 open-air games, 2010 to 2025. Any one game can differ a lot, and they are not projections.
+  Forecasts by <a href="https://open-meteo.com/" rel="noreferrer">Open-Meteo</a> (CC BY 4.0), airport readings by the <a href="https://mesonet.agron.iastate.edu/" rel="noreferrer">Iowa Environmental Mesonet</a>, schedule by ESPN.
+  Not affiliated with the NFL, ESPN or Sleeper.</p>
+</footer>
+
+<dialog id="connect" aria-labelledby="connect-title">
+  <div class="dialog-head">
+    <h2 id="connect-title">Fantasy accounts</h2>
+    <button type="button" class="close" id="connect-close" aria-label="Close">×</button>
+  </div>
+  <div id="linked"></div>
+
+  <section>
+    <h3>Sleeper</h3>
+    <form id="sleeper-form" class="inline">
+      <label for="sleeper-name">Username</label>
+      <input id="sleeper-name" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      <button class="primary">Add leagues</button>
+    </form>
+    <p class="hint">Sleeper leagues are public, so no password is needed.</p>
+    <p class="message" id="sleeper-message" role="status"></p>
+  </section>
+
+  <section>
+    <h3>ESPN</h3>
+    <form id="espn-form" class="inline">
+      <label for="espn-id">League ID</label>
+      <input id="espn-id" name="league" inputmode="numeric" autocomplete="off" required>
+      <button class="primary">Find league</button>
+    </form>
+    <p class="hint">It's the number after <code>leagueId=</code> in your league's web address. You can paste the whole address.</p>
+    <p class="message" id="espn-message" role="status"></p>
+    <div id="espn-paste" hidden>
+      <p>Copy it over from ESPN. No password needed:</p>
+      <ol>
+        <li><a id="espn-data" target="_blank" rel="noreferrer">Open your league's data</a> in a browser where you're signed in to ESPN. It's a page of code, and that's normal.</li>
+        <li>Select all of it and copy (<kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>A</kbd>, then <kbd>C</kbd>). In Firefox, use the Copy button at the top instead.</li>
+        <li><label for="espn-text">Paste it here</label>
+          <textarea id="espn-text" rows="2" autocomplete="off" spellcheck="false"></textarea></li>
+      </ol>
+      <p class="message" id="espn-paste-message" role="status"></p>
+      <p class="hint">Only rosters, matchups and scoring rules are kept, in this browser. Projections and scores update by themselves. Paste again when a lineup changes.</p>
+    </div>
+    <form id="espn-team-form" class="inline" hidden>
+      <label for="espn-team">Your team</label>
+      <select id="espn-team"></select>
+      <button class="primary">Add team</button>
+    </form>
+
+    <details id="espn-private">
+      <summary id="espn-private-title">Rather not paste? Sign in with ESPN cookies</summary>
+      <p class="hint">This keeps lineups up to date by itself, but takes more setup. You need two cookies from your browser:</p>
+      <ol class="hint">
+        <li>Sign in at fantasy.espn.com on a computer.</li>
+        <li>Press F12, then open Application (Chrome, Edge) or Storage (Firefox).</li>
+        <li>Under Cookies, choose the espn.com entry and copy the values of <code>SWID</code> and <code>espn_s2</code>.</li>
+      </ol>
+      <form id="espn-login">
+        <label for="espn-swid">SWID</label>
+        <input id="espn-swid" autocomplete="off" spellcheck="false" placeholder="{XXXXXXXX-XXXX-…}" required>
+        <label for="espn-s2">espn_s2</label>
+        <input id="espn-s2" type="password" autocomplete="off" spellcheck="false" required>
+        <button class="primary">Connect ESPN</button>
+      </form>
+      <p class="hint">These work like a password. They're saved in this browser only and sent to ESPN through this app's server, which only keeps a copy if you choose that under Alerts.</p>
+      <p class="message" id="espn-login-message" role="status"></p>
+      <button type="button" class="link" id="espn-logout" hidden>Remove saved ESPN sign-in</button>
+    </details>
+  </section>
+</dialog>
+
+<dialog id="alerts" aria-labelledby="alerts-title">
+  <div class="dialog-head">
+    <h2 id="alerts-title">Weather alerts</h2>
+    <button type="button" class="close" id="alerts-close" aria-label="Close">×</button>
+  </div>
+  <p class="hint">Get a message when a starter's rating gets worse before kickoff. Checks run every 15 minutes while the Crosswind server is running, even with this page closed.</p>
+  <p class="message" id="alert-status" role="status"></p>
+  <form id="alert-form">
+    <label for="alert-channel">Send to</label>
+    <select id="alert-channel">
+      <option value="ntfy">Phone or computer, with the ntfy app</option>
+      <option value="discord">Discord channel</option>
+    </select>
+    <div id="ntfy-fields">
+      <input type="hidden" id="alert-topic">
+      <p class="hint">Install the free <a href="https://ntfy.sh/" target="_blank" rel="noreferrer">ntfy</a> app and subscribe to this topic, or open it in a browser:</p>
+      <p class="topic"><a id="topic-link" target="_blank" rel="noreferrer"></a></p>
+      <p class="hint">Anyone with the topic name can read your alerts, so keep it to yourself.</p>
+    </div>
+    <div id="discord-fields" hidden>
+      <label for="alert-webhook">Webhook address</label>
+      <input id="alert-webhook" type="password" autocomplete="off" spellcheck="false">
+      <p class="hint">In Discord, open the channel's settings, then Integrations, then Webhooks, and copy the address.</p>
+    </div>
+    <label for="alert-level">Alert me when a rating reaches</label>
+    <select id="alert-level">
+      <option value="1">Slight or worse</option>
+      <option value="2">Moderate or worse</option>
+      <option value="3">High only</option>
+    </select>
+    <div id="alert-espn-row" class="check" hidden>
+      <input type="checkbox" id="alert-espn">
+      <label for="alert-espn">Watch my private ESPN leagues. This saves your ESPN sign-in on the computer running Crosswind.</label>
+    </div>
+    <div class="buttons">
+      <button class="primary" id="alert-save">Turn on alerts</button>
+      <button type="button" class="secondary" id="alert-test" hidden>Send a test</button>
+      <button type="button" class="link" id="alert-off" hidden>Turn off</button>
+    </div>
+  </form>
+  <p class="message" id="alert-message" role="status"></p>
+</dialog>
+</body>
+</html>
